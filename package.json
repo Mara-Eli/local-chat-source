@@ -1,0 +1,175 @@
+{
+  "name": "local-chat-mcp",
+  "displayName": "Local Chat (LM Studio + MCP)",
+  "description": "Chat with models served by LM Studio and let them use MCP tools, inside VS Code. No account or subscription needed.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "localChat",
+          "title": "Local Chat",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "localChat": [
+        {
+          "type": "webview",
+          "id": "localChat.chatView",
+          "name": "Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "localChat.newChat",
+        "title": "Local Chat: New Chat"
+      },
+      {
+        "command": "localChat.addSelection",
+        "title": "Local Chat: Add Selection to Chat"
+      },
+      {
+        "command": "localChat.addFile",
+        "title": "Local Chat: Add Current File to Chat"
+      },
+      {
+        "command": "localChat.reconnectMcp",
+        "title": "Local Chat: Reconnect MCP Servers"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "localChat.addSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@99"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "localChat.addSelection",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "Local Chat",
+      "properties": {
+        "localChat.baseUrl": {
+          "type": "string",
+          "default": "http://localhost:1234/v1",
+          "description": "Address of LM Studio's local server (OpenAI-compatible)."
+        },
+        "localChat.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model used for chat. Set from the model dropdown in the chat panel."
+        },
+        "localChat.temperature": {
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature."
+        },
+        "localChat.systemPrompt": {
+          "type": "string",
+          "default": "You are a concise, careful coding assistant working inside VS Code. Use the available tools when they help you answer accurately. Say so when you are unsure.",
+          "editPresentation": "multilineText",
+          "description": "System prompt sent with every request."
+        },
+        "localChat.maxToolRounds": {
+          "type": "number",
+          "default": 12,
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum tool-calling rounds per message."
+        },
+        "localChat.autoApproveTools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Tools that run without asking. Use 'server__tool' or 'server__*'. Anything not listed asks first."
+        },
+        "localChat.mcpServers": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "MCP servers the model can use. Local server: `{ \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"${workspaceFolder}\"] }`. Remote server: `{ \"url\": \"https://example.com/mcp\" }`. Add `\"disabled\": true` to switch one off.",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "cwd": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "disabled": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "node-gyp": "^13.2.0",
+    "rebuild": "^0.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  },
+  "allowScripts": {
+    "@vscode/vsce-sign@2.1.1": true,
+    "keytar@7.9.0": true
+  }
+}

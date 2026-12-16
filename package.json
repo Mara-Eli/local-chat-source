@@ -169,7 +169,7 @@
     "typescript": "^5.4.0"
   },
   "allowScripts": {
-    "@vscode/vsce-sign@2.1.1": true,
+    "@vscode/vsce-sign": true,
     "keytar@7.9.0": true
   }
 }

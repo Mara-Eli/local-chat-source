@@ -1,8 +1,8 @@
 {
   "name": "local-chat-mcp",
   "displayName": "Local Chat (LM Studio + MCP)",
-  "description": "Chat with models served by LM Studio and let them use MCP tools, inside VS Code. No account or subscription needed.",
-  "version": "0.1.0",
+  "description": "Chat with local models (LM Studio, Ollama, any OpenAI-compatible server) in VS Code, with saved chat history, MCP tools, and detailed logging. No account or subscription needed.",
+  "version": "0.2.0",
   "publisher": "local",
   "license": "MIT",
   "engines": {
@@ -36,7 +36,21 @@
     "commands": [
       {
         "command": "localChat.newChat",
-        "title": "Local Chat: New Chat"
+        "title": "Local Chat: New Chat",
+        "icon": "$(add)"
+      },
+      {
+        "command": "localChat.showHistory",
+        "title": "Local Chat: Show Chat History",
+        "icon": "$(history)"
+      },
+      {
+        "command": "localChat.exportChat",
+        "title": "Local Chat: Export Chat as Markdown"
+      },
+      {
+        "command": "localChat.clearHistory",
+        "title": "Local Chat: Delete All Saved Chats"
       },
       {
         "command": "localChat.addSelection",
@@ -47,11 +61,53 @@
         "title": "Local Chat: Add Current File to Chat"
       },
       {
+        "command": "localChat.setApiKey",
+        "title": "Local Chat: Set API Key"
+      },
+      {
+        "command": "localChat.clearApiKey",
+        "title": "Local Chat: Remove API Key"
+      },
+      {
         "command": "localChat.reconnectMcp",
         "title": "Local Chat: Reconnect MCP Servers"
+      },
+      {
+        "command": "localChat.importLmStudioMcp",
+        "title": "Local Chat: Import MCP Servers from LM Studio (mcp.json)"
+      },
+      {
+        "command": "localChat.showLog",
+        "title": "Local Chat: Show Log",
+        "icon": "$(output)"
+      },
+      {
+        "command": "localChat.openLogFile",
+        "title": "Local Chat: Open Log File"
+      },
+      {
+        "command": "localChat.copyDiagnostics",
+        "title": "Local Chat: Copy Diagnostics"
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "localChat.newChat",
+          "when": "view == localChat.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "localChat.showHistory",
+          "when": "view == localChat.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "localChat.showLog",
+          "when": "view == localChat.chatView",
+          "group": "navigation@3"
+        }
+      ],
       "editor/context": [
         {
           "command": "localChat.addSelection",
@@ -74,12 +130,68 @@
         "localChat.baseUrl": {
           "type": "string",
           "default": "http://localhost:1234/v1",
-          "description": "Address of LM Studio's local server (OpenAI-compatible)."
+          "description": "Address of the built-in LM Studio provider (OpenAI-compatible server). An address ending in /api/v1 also works."
+        },
+        "localChat.providers": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Extra providers shown in the provider dropdown. Each needs `id` and `baseUrl`. `type` is `openai` (default; works with Ollama, llama.cpp, vLLM, OpenRouter and similar) or `lmstudio-native` (LM Studio's `/api/v1/chat`, where LM Studio runs the tools itself). Optional: `name`, `headers`, `defaultModel`, and for `lmstudio-native` also `integrations`, `contextLength`, `reasoning`. Example: `{ \"id\": \"ollama\", \"name\": \"Ollama\", \"baseUrl\": \"http://localhost:11434/v1\" }`. API keys are set with the Key button, per provider.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "baseUrl"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "openai",
+                  "lmstudio-native"
+                ]
+              },
+              "baseUrl": {
+                "type": "string"
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "defaultModel": {
+                "type": "string"
+              },
+              "integrations": {
+                "type": "array",
+                "items": {}
+              },
+              "contextLength": {
+                "type": "number"
+              },
+              "reasoning": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "low",
+                  "medium",
+                  "high",
+                  "on"
+                ]
+              }
+            }
+          }
         },
         "localChat.model": {
           "type": "string",
           "default": "",
-          "description": "Model used for chat. Set from the model dropdown in the chat panel."
+          "description": "Fallback model id for the built-in LM Studio provider, used when the model list cannot be loaded. Normally you pick the model from the dropdown."
         },
         "localChat.temperature": {
           "type": "number",
@@ -87,6 +199,11 @@
           "minimum": 0,
           "maximum": 2,
           "description": "Sampling temperature."
+        },
+        "localChat.requestParameters": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "Extra parameters merged into every request, for example `{ \"top_p\": 0.9, \"max_tokens\": 2048, \"stop\": [\"</s>\"] }`. For `lmstudio-native` providers only temperature, top_p, top_k, min_p, repeat_penalty and max_output_tokens (or max_tokens) are used."
         },
         "localChat.systemPrompt": {
           "type": "string",
@@ -109,13 +226,29 @@
           "default": [],
           "description": "Tools that run without asking. Use 'server__tool' or 'server__*'. Anything not listed asks first."
         },
+        "localChat.disabledTools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Tools hidden from the model, as 'server__tool'. The Tools panel has a checkbox for each tool."
+        },
         "localChat.mcpServers": {
           "type": "object",
           "default": {},
-          "markdownDescription": "MCP servers the model can use. Local server: `{ \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"${workspaceFolder}\"] }`. Remote server: `{ \"url\": \"https://example.com/mcp\" }`. Add `\"disabled\": true` to switch one off.",
+          "markdownDescription": "MCP servers the model can use. Local: `{ \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \"${workspaceFolder}\"] }`. Remote: `{ \"url\": \"https://example.com/mcp\" }`. Supports `${workspaceFolder}`, `${userHome}` and `${env:NAME}`. Add `\"disabled\": true` to switch one off. Run **Local Chat: Import MCP Servers from LM Studio** to copy entries from LM Studio's mcp.json.",
           "additionalProperties": {
             "type": "object",
             "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http",
+                  "sse"
+                ]
+              },
               "command": {
                 "type": "string"
               },
@@ -148,6 +281,76 @@
               }
             }
           }
+        },
+        "localChat.mcp.toolTimeoutSec": {
+          "type": "number",
+          "default": 60,
+          "minimum": 1,
+          "description": "How long a single tool call may run before it is reported as timed out."
+        },
+        "localChat.mcp.connectTimeoutSec": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "description": "How long to wait for an MCP server to start. Raise this if npx downloads a package on first run."
+        },
+        "localChat.mcp.autoReconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Restart an MCP server automatically if it stops unexpectedly (up to 3 attempts)."
+        },
+        "localChat.mcp.inheritEnv": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pass VS Code's environment variables (PATH, proxy settings and so on) to local MCP servers. Turn off to pass only a minimal set."
+        },
+        "localChat.mcp.extraPath": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra folders added to PATH when starting local MCP servers. Useful when VS Code does not see the PATH from your terminal."
+        },
+        "localChat.request.timeoutSec": {
+          "type": "number",
+          "default": 120,
+          "minimum": 5,
+          "description": "How long to wait for the model server to start answering before giving up."
+        },
+        "localChat.request.maxRetries": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Retries for network errors and 429/502/503/504 responses."
+        },
+        "localChat.history.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Save chats so they can be reopened from History."
+        },
+        "localChat.history.maxConversations": {
+          "type": "number",
+          "default": 100,
+          "minimum": 1,
+          "description": "Oldest chats are deleted when this many are saved."
+        },
+        "localChat.showReasoning": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the model's reasoning in a collapsible Thinking block when it provides one."
+        },
+        "localChat.logLevel": {
+          "type": "string",
+          "default": "info",
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug"
+          ],
+          "description": "Detail level of the Local Chat output channel and log file. 'debug' adds request summaries and MCP server output."
         }
       }
     }
@@ -158,18 +361,12 @@
     "package": "vsce package --allow-missing-repository --skip-license"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "node-gyp": "^13.2.0",
-    "rebuild": "^0.1.2"
+    "@modelcontextprotocol/sdk": "^1.12.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^3.0.0",
     "typescript": "^5.4.0"
-  },
-  "allowScripts": {
-    "@vscode/vsce-sign": true,
-    "keytar@7.9.0": true
   }
 }
